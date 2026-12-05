@@ -72,9 +72,9 @@ FNPACK_TEST_BIN=/absolute/path/to/official/fnpack python3 -m unittest discover -
 
 ## GitHub Actions 和 Release 发布
 
-### 自动构建并下载签名包
+### 手动构建并下载签名包
 
-向 `main` 推送后，`Build signed FPK` 工作流会自动构建、签名、验证并上传签名包。也可以进入 [Build signed FPK](https://github.com/Timandes/fnos-pbs-client-cli/actions/workflows/sign-fpk-test.yml)，点击 **Run workflow**，分支选择 `main`。其他分支的手动运行会跳过签名任务。
+`Build signed FPK` 工作流仅支持手动触发，推送代码不会自动运行。进入 [Build signed FPK](https://github.com/Timandes/fnos-pbs-client-cli/actions/workflows/sign-fpk-test.yml)，点击 **Run workflow**，选择需要构建的任意分支。工作流会从所选分支检出代码，构建、签名、验证并上传签名包。
 
 工作流使用 `fpk-release` 环境中的 `FNPACK_CERT_B64` 和 `FNPACK_KEY_B64` 机密，两者分别保存官方开发者证书及匹配私钥的完整文件 Base64 编码。现有环境已配置这两项；无需额外变量或 Release。
 
@@ -87,11 +87,11 @@ FNPACK_TEST_BIN=/absolute/path/to/official/fnpack python3 -m unittest discover -
 
 签名前会运行测试，并验证固定的上游软件包、包内客户端、版权声明和 SHA-256。固定版本 fnpack v1.3.3 的签名包必须在 `META-INF/` 下包含非空普通文件 `signature.json`、`checksums.json` 和 `developer.crt`；这是包结构检查，不替代密码学验签或 fnOS 安装验证。任一步失败都不会上传产物。
 
-签名私钥、证书输入文件和原始签名日志不上传；临时签名材料在步骤结束时清理。签名 FPK 按飞牛格式包含开发者公开证书。仓库管理员应将 `fpk-release` 环境限制为受信任的 `main` 和受保护的正式发行标签；工作流内的分支判断不能替代环境保护规则。
+签名私钥、证书输入文件和原始签名日志不上传；临时签名材料在步骤结束时清理。签名 FPK 按飞牛格式包含开发者公开证书。`fpk-release` 环境的分支规则需允许手动构建所选的分支，并允许正式发行标签使用该环境。
 
 ### 正式 Release 发布
 
-向 `main` 推送或提交拉取请求时，CLI FPK 工作流会运行未签名构建检查，不访问发布密钥，也不会上传未签名的调试包；向 `main` 推送时另行运行上述签名下载工作流。它下载官方 fnpack v1.3.3，按固定的 SHA-256 验证后才执行；随后验证 Proxmox 仓库的签名及固定版本 4.0.11-1 的 Debian 软件包。构建完成后，工作流重新读取 FPK，核对包内二进制和版权声明。上游下载失败、仓库元数据与固定的软件包不一致，或任一步验证失败，任务都会停止，不会改用其他来源或跳过检查。
+向 `main` 推送或提交拉取请求时，CLI FPK 工作流会运行未签名构建检查，不访问发布密钥，也不会上传未签名的调试包。它下载官方 fnpack v1.3.3，按固定的 SHA-256 验证后才执行；随后验证 Proxmox 仓库的签名及固定版本 4.0.11-1 的 Debian 软件包。构建完成后，工作流重新读取 FPK，核对包内二进制和版权声明。上游下载失败、仓库元数据与固定的软件包不一致，或任一步验证失败，任务都会停止，不会改用其他来源或跳过检查。
 
 发布 GitHub Release 会触发单独的上传任务。公开发布二进制包之前：
 
