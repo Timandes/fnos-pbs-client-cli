@@ -98,3 +98,32 @@ class ReleaseGateTests(unittest.TestCase):
                     else:
                         with self.assertRaisesRegex(ci.BuildError, "signature"):
                             ci.require_signature(archive)
+
+    def test_download_source_does_not_require_release_and_checks_checksum(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "source"
+            source.mkdir()
+            destination = Path(tmp) / "artifact"
+            asset = "reviewed.tar.gz"
+            archive = source / asset
+            archive.write_bytes(b"corresponding source fixture")
+            expected = ci.b.digest(archive)
+            with self.assertRaisesRegex(ci.BuildError, "SHA-256|checksum|hash|digest"):
+                ci.stage_download_source(source, destination, asset, "a" * 64)
+            self.assertFalse(destination.exists())
+            ci.stage_download_source(source, destination, asset, expected)
+            self.assertEqual((destination / asset).read_bytes(), archive.read_bytes())
+
+    def test_download_source_rejects_missing_archive_and_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            asset = "reviewed.tar.gz"
+            destination = source / "artifact"
+            with self.assertRaisesRegex(ci.BuildError, "missing from checkout"):
+                ci.stage_download_source(source, destination, asset, "a" * 64)
+            target = source / "other.tar.gz"
+            target.write_bytes(b"not a reviewed file in checkout")
+            (source / asset).symlink_to(target)
+            with self.assertRaisesRegex(ci.BuildError, "missing from checkout"):
+                ci.stage_download_source(source, destination, asset, ci.b.digest(target))
+            self.assertFalse(destination.exists())

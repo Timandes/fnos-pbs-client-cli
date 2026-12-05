@@ -102,7 +102,7 @@ FNPACK_TEST_BIN=/absolute/path/to/official/fnpack python3 -m unittest discover -
 
 ### GitHub Actions 和 Release 发布
 
-**手动试签（不发布）：**在 GitHub Actions 中选择 `Sign FPK (test)`，点击 **Run workflow**，分支选 `main`。任务使用 `fpk-release` 环境中的两项签名机密，验证包内文件、签名记录及 SHA-256。默认不上传产物。勾选 `download` 后，只有对应源码锁定文件和同版本 Release 中的源码归档均通过校验，才会上传包含明文 FPK、SHA-256 文件及源码归档的 Actions Artifact（保留 3 天）。公开仓库的 Artifact 不是仅维护者可见的私有下载。签名私钥、证书输入文件和原始签名日志均不属于上传目录；签名 FPK 按飞牛格式包含开发者公开证书。此入口不创建或发布 Release。仓库管理员应将该环境的部署规则限制为受信任的 `main` 和受保护的正式发行标签；工作流内的分支判断不能替代环境保护规则。试签日志只报告约定的签名文件是否为非空普通文件，不输出文件内容，也不改变正式签名检查。固定版本 fnpack v1.3.3 的签名包必须在 `META-INF/` 下各有一份非空的 `signature.json`、`checksums.json` 和 `developer.crt`。这是包结构检查，不替代密码学验签或 fnOS 安装验证。
+**手动试签（不发布）：**在 GitHub Actions 中选择 `Sign FPK (test)`，点击 **Run workflow**，分支选 `main`。任务使用 `fpk-release` 环境中的两项签名机密，验证包内文件、签名记录及 SHA-256。默认不上传产物。勾选 `download` 后，只有对应源码锁定文件和仓库 `upstream/release-source/` 下的已审查归档（可用 Git LFS）均通过校验，才会上传包含明文 FPK、SHA-256 文件及源码归档的 Actions Artifact（保留 3 天）。公开仓库的 Artifact 不是仅维护者可见的私有下载。签名私钥、证书输入文件和原始签名日志均不属于上传目录；签名 FPK 按飞牛格式包含开发者公开证书。此入口不需要已有 Release，也不会创建或发布 Release。正式 Release 的源码资产检查不变。仓库管理员应将该环境的部署规则限制为受信任的 `main` 和受保护的正式发行标签；工作流内的分支判断不能替代环境保护规则。试签日志只报告约定的签名文件是否为非空普通文件，不输出文件内容，也不改变正式签名检查。固定版本 fnpack v1.3.3 的签名包必须在 `META-INF/` 下各有一份非空的 `signature.json`、`checksums.json` 和 `developer.crt`。这是包结构检查，不替代密码学验签或 fnOS 安装验证。
 
 向 `main` 推送或提交拉取请求时，CLI FPK 工作流会运行构建检查，不访问发布密钥，也不会上传未签名的调试包。它下载官方 fnpack v1.3.3，按固定的 SHA-256 验证后才执行；随后验证 Proxmox 仓库的签名及固定版本 4.0.11-1 的 Debian 软件包。构建完成后，工作流重新读取 FPK，核对包内二进制和版权声明。上游下载失败、仓库元数据与固定的软件包不一致，或任一步验证失败，任务都会停止，不会改用其他来源或跳过检查。
 

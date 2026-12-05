@@ -15,6 +15,7 @@ from scripts.build_cli import BuildError
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM_LOCK = ROOT / "upstream/pbs-client-trixie-amd64.lock.json"
 SOURCE_LOCK = ROOT / "upstream/release-source.lock.json"
+SOURCE_ARCHIVES = ROOT / "upstream/release-source"
 COVERAGE = {"upstream-source", "linked-dependency-source", "packaging-and-build-materials",
             "license-and-copyright-notices"}
 FNPACK = "https://static2.fnnas.com/fnpack/fnpack-1.3.3-linux-amd64"
@@ -68,6 +69,17 @@ def release_asset(lock_file, tag, package_sha, app_version, package_version="4.0
             or set(source.get("coverage", [])) != COVERAGE):
         raise BuildError("release blocked: invalid corresponding source lock or payload mismatch")
     return asset, sha
+
+
+def stage_download_source(source_dir, destination, asset, sha):
+    """Stage one reviewed archive from checkout without requiring a Release."""
+    source = source_dir / asset
+    if source_dir.is_symlink() or source.is_symlink() or not source.is_file():
+        raise BuildError("download blocked: reviewed corresponding source archive is missing from checkout")
+    b.verify_file(source, sha, "reviewed corresponding source archive")
+    destination.mkdir(mode=0o700, parents=True, exist_ok=False)
+    shutil.copyfile(source, destination / asset)
+    b.verify_file(destination / asset, sha, "staged corresponding source archive")
 
 
 # Observed from a real signed package built with the pinned fnpack 1.3.3.
@@ -190,6 +202,8 @@ def main():
     gate = sub.add_parser("release-source")
     gate.add_argument("--tag", required=True)
     gate.add_argument("--verify", type=Path, help="downloaded asset to verify; otherwise print its name")
+    stage_source = sub.add_parser("stage-download-source")
+    stage_source.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     try:
         if args.command == "build":
@@ -198,9 +212,13 @@ def main():
                   diagnose_signature=args.diagnose_signature)
         else:
             lock = json.loads(UPSTREAM_LOCK.read_text())
-            asset, sha = release_asset(SOURCE_LOCK, args.tag, lock["package_sha256"],
-                                       app_version(), lock["version"])
-            if args.verify:
+            version = app_version()
+            tag = f"v{version}" if args.command == "stage-download-source" else args.tag
+            asset, sha = release_asset(SOURCE_LOCK, tag, lock["package_sha256"],
+                                       version, lock["version"])
+            if args.command == "stage-download-source":
+                stage_download_source(SOURCE_ARCHIVES, args.output, asset, sha)
+            elif args.verify:
                 b.verify_file(args.verify, sha, "reviewed corresponding source archive")
             else:
                 print(asset)
