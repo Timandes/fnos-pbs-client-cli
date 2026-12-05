@@ -24,7 +24,7 @@ jobs:
       - name: Test packaging and release safeguards
         run: python3 -m unittest discover -s tests -v
       - name: Build and verify native FPK (local debug, not uploaded)
-        run: python3 -m scripts.ci build --output "$RUNNER_TEMP/fpk-debug"
+        run: python3 -m scripts.ci build --report-provenance --output "$RUNNER_TEMP/fpk-debug"
 
   publish:
     if: github.event_name == 'release'

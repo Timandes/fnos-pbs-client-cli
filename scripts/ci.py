@@ -64,6 +64,10 @@ def release_asset(lock_file, tag, package_sha, app_version, package_version="4.0
             or not b.SHA256.fullmatch(sha)
             or source.get("package_sha256") != package_sha
             or source.get("reviewed_for") != package_version
+            or not isinstance(source.get("source_commit"), str)
+            or not re.fullmatch(r"[a-f0-9]{40}", source["source_commit"])
+            or not isinstance(source.get("source_evidence"), str)
+            or not source["source_evidence"].strip()
             or not isinstance(source.get("reviewed_by"), str)
             or not source["reviewed_by"].strip()
             or set(source.get("coverage", [])) != COVERAGE):
@@ -154,9 +158,34 @@ def app_version():
     return m[0]
 
 
-def build(destination, *, key=None, cert=None, diagnose_signature=False):
+def report_source_evidence(deb, binary, home):
+    """Show public build provenance from a verified upstream binary and DEB."""
+    evidence = {}
+    for field in ("Source", "Built-Using", "Static-Built-Using"):
+        value = b.run(["dpkg-deb", "-f", str(deb), field],
+                      "reading verified Debian build metadata").decode().strip()
+        evidence[field] = value or None
+    try:
+        result = subprocess.run([str(binary), "version", "--output-format", "json"],
+                                cwd=home, env={"HOME": str(home), "LC_ALL": "C"},
+                                timeout=15, capture_output=True, check=True)
+        data = json.loads(result.stdout)
+        client = data.get("client", data) if isinstance(data, dict) else {}
+        evidence["embedded_client"] = {
+            key: client[key] for key in ("version", "release", "repoid")
+            if isinstance(client, dict) and isinstance(client.get(key), (str, int))
+        }
+    except (OSError, ValueError, subprocess.SubprocessError):
+        evidence["embedded_client"] = None
+    print("Verified upstream provenance: " + json.dumps(evidence, sort_keys=True))
+
+
+def build(destination, *, key=None, cert=None, diagnose_signature=False,
+          report_provenance=False):
     if (key is None) != (cert is None):
         raise BuildError("provide both developer key and certificate")
+    if report_provenance and key is not None:
+        raise BuildError("provenance reporting is for unsigned builds only")
     if diagnose_signature and key is None:
         raise BuildError("signature diagnostics require a signed build")
     destination.mkdir(parents=True, exist_ok=True)
@@ -174,6 +203,8 @@ def build(destination, *, key=None, cert=None, diagnose_signature=False):
                 destination=stage)
         binary = stage / "app/bin/proxmox-backup-client"
         b.verify_file(binary, lock["binary_sha256"], "pinned client executable")
+        if report_provenance:
+            report_source_evidence(work / "payload.deb", binary, work)
         args = ["--nosign"] if key is None else ["--key", str(key), "--cert", str(cert)]
         result = subprocess.run([str(artifact), "build", *args], cwd=stage, check=True,
                                 capture_output=True)
@@ -199,6 +230,7 @@ def main():
     builder.add_argument("--key", type=Path)
     builder.add_argument("--cert", type=Path)
     builder.add_argument("--diagnose-signature", action="store_true")
+    builder.add_argument("--report-provenance", action="store_true")
     gate = sub.add_parser("release-source")
     gate.add_argument("--tag", required=True)
     gate.add_argument("--verify", type=Path, help="downloaded asset to verify; otherwise print its name")
@@ -209,7 +241,8 @@ def main():
         if args.command == "build":
             build(args.output.resolve(), key=args.key.resolve() if args.key else None,
                   cert=args.cert.resolve() if args.cert else None,
-                  diagnose_signature=args.diagnose_signature)
+                  diagnose_signature=args.diagnose_signature,
+                  report_provenance=args.report_provenance)
         else:
             lock = json.loads(UPSTREAM_LOCK.read_text())
             version = app_version()

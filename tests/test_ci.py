@@ -127,3 +127,31 @@ class ReleaseGateTests(unittest.TestCase):
             with self.assertRaisesRegex(ci.BuildError, "missing from checkout"):
                 ci.stage_download_source(source, destination, asset, ci.b.digest(target))
             self.assertFalse(destination.exists())
+
+    def test_release_source_requires_commit_and_evidence_for_exact_deb(self):
+        source = {
+            "asset": "corresponding-source.tar.gz",
+            "sha256": "b" * 64,
+            "package_sha256": "a" * 64,
+            "reviewed_for": "4.0.11-1",
+            "source_commit": "d" * 40,
+            "source_evidence": "fixture release build manifest",
+            "reviewed_by": "fixture reviewer",
+            "coverage": sorted(ci.COVERAGE),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = Path(tmp) / "release-source.lock.json"
+            def review(data):
+                lock.write_text(ci.json.dumps(data))
+                return ci.release_asset(lock, "v0.1.0", "a" * 64, "0.1.0")
+            self.assertEqual(review(source), (source["asset"], source["sha256"]))
+            for key, value in [
+                ("source_commit", "main"),
+                ("source_commit", "d" * 12),
+                ("source_evidence", ""),
+                ("reviewed_for", "4.0.11-2"),
+                ("package_sha256", "c" * 64),
+            ]:
+                with self.subTest(key=key, value=value):
+                    with self.assertRaisesRegex(ci.BuildError, "corresponding source"):
+                        review({**source, key: value})
