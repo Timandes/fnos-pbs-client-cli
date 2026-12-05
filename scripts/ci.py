@@ -53,7 +53,8 @@ def build_inputs(work):
     return fnpack, lock
 
 
-def release_asset(lock_file, tag, package_sha, app_version, package_version="4.0.11-1"):
+def release_asset(lock_file, tag, package_sha, app_version, package_version="4.0.11-1", *,
+                  expected_source_commit=None):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", app_version) or tag != f"v{app_version}":
         raise BuildError(f"release tag must be v{app_version}")
     if not lock_file.is_file():
@@ -66,6 +67,7 @@ def release_asset(lock_file, tag, package_sha, app_version, package_version="4.0
             or source.get("reviewed_for") != package_version
             or not isinstance(source.get("source_commit"), str)
             or not re.fullmatch(r"[a-f0-9]{40}", source["source_commit"])
+            or source["source_commit"] != expected_source_commit
             or not isinstance(source.get("source_evidence"), str)
             or not source["source_evidence"].strip()
             or not isinstance(source.get("reviewed_by"), str)
@@ -158,7 +160,7 @@ def app_version():
     return m[0]
 
 
-def report_source_evidence(deb, binary, home):
+def report_source_evidence(deb, binary, home, lock):
     """Show public build provenance from a verified upstream binary and DEB."""
     evidence = {}
     for field in ("Source", "Built-Using", "Static-Built-Using"):
@@ -178,6 +180,9 @@ def report_source_evidence(deb, binary, home):
     except (OSError, ValueError, subprocess.SubprocessError):
         evidence["embedded_client"] = None
     print("Verified upstream provenance: " + json.dumps(evidence, sort_keys=True))
+    if (evidence["Source"] != lock["source_package"] or
+            (evidence["embedded_client"] or {}).get("repoid") != lock["source_commit"]):
+        raise BuildError("the verified DEB source package or embedded commit disagrees with its lock")
 
 
 def build(destination, *, key=None, cert=None, diagnose_signature=False,
@@ -204,7 +209,7 @@ def build(destination, *, key=None, cert=None, diagnose_signature=False,
         binary = stage / "app/bin/proxmox-backup-client"
         b.verify_file(binary, lock["binary_sha256"], "pinned client executable")
         if report_provenance:
-            report_source_evidence(work / "payload.deb", binary, work)
+            report_source_evidence(work / "payload.deb", binary, work, lock)
         args = ["--nosign"] if key is None else ["--key", str(key), "--cert", str(cert)]
         result = subprocess.run([str(artifact), "build", *args], cwd=stage, check=True,
                                 capture_output=True)
@@ -248,7 +253,8 @@ def main():
             version = app_version()
             tag = f"v{version}" if args.command == "stage-download-source" else args.tag
             asset, sha = release_asset(SOURCE_LOCK, tag, lock["package_sha256"],
-                                       version, lock["version"])
+                                       version, lock["version"],
+                                       expected_source_commit=lock["source_commit"])
             if args.command == "stage-download-source":
                 stage_download_source(SOURCE_ARCHIVES, args.output, asset, sha)
             elif args.verify:

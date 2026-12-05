@@ -143,11 +143,13 @@ class ReleaseGateTests(unittest.TestCase):
             lock = Path(tmp) / "release-source.lock.json"
             def review(data):
                 lock.write_text(ci.json.dumps(data))
-                return ci.release_asset(lock, "v0.1.0", "a" * 64, "0.1.0")
+                return ci.release_asset(lock, "v0.1.0", "a" * 64, "0.1.0",
+                                        expected_source_commit="d" * 40)
             self.assertEqual(review(source), (source["asset"], source["sha256"]))
             for key, value in [
                 ("source_commit", "main"),
                 ("source_commit", "d" * 12),
+                ("source_commit", "e" * 40),
                 ("source_evidence", ""),
                 ("reviewed_for", "4.0.11-2"),
                 ("package_sha256", "c" * 64),

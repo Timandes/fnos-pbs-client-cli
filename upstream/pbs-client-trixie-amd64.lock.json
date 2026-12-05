@@ -9,5 +9,7 @@
   "binary_sha256": "98015fb734bf4ab6c46d110bda6016fdd9de68cd174058c105a5fbd549ac086b",
   "inrelease_sha256": "363a0198fb298a6ae25450a041ff235a42ba5c23114e3f92fd22a225a49aff67",
   "index_sha256": "f37edeec48fd174082915ebdbf831c0a7532ddc568def4dd0a9c22c798d766d5",
-  "distribution_status": "private-test-only"
+  "distribution_status": "private-test-only",
+  "source_package": "rust-proxmox-backup",
+  "source_commit": "47eda6ec591aafceaf836e1f477c09e48c5b71c7"
 }

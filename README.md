@@ -112,7 +112,7 @@ FNPACK_TEST_BIN=/absolute/path/to/official/fnpack python3 -m unittest discover -
 2. 审查后，将 `upstream/release-source.lock.json` 加到发行标签对应的源码中。字段包括 `asset`（不含目录的文件名，须以 `.tar.gz`、`.tar.xz` 或 `.tar.zst` 结尾）、`sha256`（源码归档的哈希）、`package_sha256`（与 Debian 软件包锁定文件中的哈希一致）、`reviewed_for`（准确的 Debian 软件包版本）、`source_commit`（完整的上游 Git 提交 SHA，不用分支名）、`source_evidence`（能对应这一提交和该 DEB 的证据出处及说明）、`reviewed_by`（审查记录或负责的维护者），以及 `coverage` 数组：
    `upstream-source`、`linked-dependency-source`、
    `packaging-and-build-materials`、`license-and-copyright-notices`。
-   工作流会验证审查元数据和归档哈希，但不能自动判断源码是否完整。项目不提供未经审查的源码锁定文件。普通未签名 CI 输出经过验证的 DEB 的 `Source`、`Built-Using`、`Static-Built-Using` 与客户端自报的版本及提交标识（若存在），供人工核对；这些线索不等同于已经验证了源码和全部链接依赖。
+   工作流会验证审查元数据和归档哈希，但不能自动判断源码是否完整。项目不提供未经审查的源码锁定文件。普通未签名 CI 输出经过验证的 DEB 的 `Source`、`Built-Using`、`Static-Built-Using` 与客户端自报的版本及提交标识（若存在），供人工核对；当前 `4.0.11-1` 的上游包锁定了 `rust-proxmox-backup` 和从该 DEB 内客户端读出的完整 Git 提交；普通 CI 对照实物检查，公开下载的源码锁必须指向同一提交。该 DEB 没有给出 `Built-Using` 或 `Static-Built-Using`，提交对应关系本身不等同于源码归档和全部链接依赖已经审查。
 3. 配置 GitHub 的 `fpk-release` 环境，仅允许受保护的发行标签使用它，并在支持的情况下要求发布审批。仅使用飞牛官方签发的开发者证书及其匹配的私钥，将两个完整文件分别做 Base64 编码，存入环境机密 `FNPACK_KEY_B64` 和 `FNPACK_CERT_B64`。Base64 不是加密，不要将这些内容粘贴到日志、Issue 或聊天中，也不要提交到仓库。官方 fnpack v1.3.3 的 `build --help` 列出了 `build --key ... --cert ...`；不接受自签名测试证书。
 4. 标签使用 `v` 加上与 fnOS manifest 一致的版本号。先把审查通过的源码归档附到 Release 草稿，再正式发布。签名前，工作流会验证同一 Release 中已附的源码资产及其校验值；只有输出中包含 fnpack 的原生签名记录时，才上传签名 FPK 和对应的 SHA-256 校验文件，不覆盖已有资产。
 
