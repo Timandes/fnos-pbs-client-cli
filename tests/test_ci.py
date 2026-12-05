@@ -64,3 +64,37 @@ class ReleaseGateTests(unittest.TestCase):
             ])
             with self.assertRaisesRegex(ci.BuildError, "signature"):
                 ci.require_signature(archive)
+
+    def test_signed_layout_required_records(self):
+        expected = [
+            "META-INF/signature.json",
+            "META-INF/checksums.json",
+            "META-INF/developer.crt",
+        ]
+        valid = [(f"./{name}", b"fixture", tarfile.REGTYPE) for name in expected]
+        cases = {
+            "native layout": (valid, True),
+            "missing certificate": (valid[:-1], False),
+            "empty certificate": (valid[:-1] + [(expected[-1], b"", tarfile.REGTYPE)], False),
+            "duplicate alias": (valid + [(expected[0], b"fixture", tarfile.REGTYPE)], False),
+            "certificate symlink": (valid[:-1] + [(expected[-1], b"", tarfile.SYMTYPE)], False),
+            "obsolete layout": ([(name, b"fixture", tarfile.REGTYPE)
+                                 for name in ("signature.json", "signature.sig")], False),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "test.fpk"
+            for label, (members, succeeds) in cases.items():
+                with self.subTest(case=label):
+                    with tarfile.open(archive, "w:gz") as f:
+                        for name, contents, entry_type in members:
+                            member = tarfile.TarInfo(name)
+                            member.type = entry_type
+                            member.size = len(contents)
+                            if entry_type == tarfile.SYMTYPE:
+                                member.linkname = "elsewhere"
+                            f.addfile(member, io.BytesIO(contents))
+                    if succeeds:
+                        ci.require_signature(archive)
+                    else:
+                        with self.assertRaisesRegex(ci.BuildError, "signature"):
+                            ci.require_signature(archive)

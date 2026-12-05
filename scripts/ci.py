@@ -70,6 +70,11 @@ def release_asset(lock_file, tag, package_sha, app_version, package_version="4.0
     return asset, sha
 
 
+# Observed from a real signed package built with the pinned fnpack 1.3.3.
+REQUIRED_SIGNATURE_RECORDS = frozenset({
+    "META-INF/signature.json", "META-INF/checksums.json", "META-INF/developer.crt",
+})
+
 SIGNATURE_DIAGNOSTIC_NAMES = (
     "signature.json", "signature.sig", "META-INF/signature.json",
     "META-INF/signature.sig", "META-INF/checksums.json", "META-INF/developer.crt",
@@ -88,14 +93,18 @@ def signature_diagnostics(fpk):
 
 
 def require_signature(fpk):
-    # Fail closed. fnpack's release signing path must emit the native signature
-    # members, not just exit zero (it can print an error and return zero).
+    """Check the signed archive layout; this is not cryptographic verification."""
+    found = set()
     with tarfile.open(fpk) as outer:
-        records = [m for m in outer if m.isfile()]
-        by_name = {m.name.removeprefix("./"): m for m in records}
-        if not all(name in by_name and by_name[name].size > 0
-                   for name in ("signature.json", "signature.sig")):
-            raise BuildError("signed output lacks native fnpack signature records")
+        for member in outer:
+            name = member.name.removeprefix("./")
+            if name not in REQUIRED_SIGNATURE_RECORDS:
+                continue
+            if name in found or not member.isfile() or member.size <= 0:
+                raise BuildError("signed output lacks native fnpack signature records")
+            found.add(name)
+    if found != REQUIRED_SIGNATURE_RECORDS:
+        raise BuildError("signed output lacks native fnpack signature records")
 
 
 def verify_fpk(fpk, binary_sha, notice):
