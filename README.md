@@ -8,7 +8,7 @@
 
 ### 安装
 
-本包面向 x86-64 版飞牛 fnOS。在应用中心选择「手动安装」，导入合适的 FPK。未签名的 `--nosign` 包仅用于本地调试，请勿发布或分发。当前尚未在 fnOS 实机验证安装、命令链接及备份恢复，也未跑通正式 Release 的签名和上传流程。
+本包面向 x86-64 版飞牛 fnOS，已由维护者完成真机验证，确认可以正常工作。在应用中心选择「手动安装」，导入合适的 FPK。未签名的 `--nosign` 包仅用于本地调试，请勿发布或分发。
 
 > **已装过旧调试包？** 如果装过应用 ID 为 `fnos-pbs-client-cli` 的旧调试包，请先卸载旧包，再安装新包。新旧 ID 会被 fnOS 视为不同应用，不会原地升级；先卸载可避免两个包同时注册同名系统命令。
 
@@ -41,7 +41,7 @@ FPK 中另行打包的 Proxmox Backup Client 是独立的上游程序，保持 [
 应用版本 0.1.0 的 x86-64 本地调试 FPK 已构建。构建前验证了 Proxmox Backup Client 静态 Debian 软件包 4.0.11-1，再用官方 fnpack v1.3.3 打包。固定的版本、来源和校验值见
 `upstream/pbs-client-trixie-amd64.lock.json`。
 从 FPK 中读回的客户端与上游文件逐字节一致；在隔离了主目录的 Linux 环境中，以非 root 用户成功运行了 `version`。
-[首次 GitHub Actions 构建](https://github.com/Timandes/fnos-pbs-client-cli/actions/runs/44875035310)已通过，但尚未在 fnOS 实机验证安装、备份和恢复，也未验证正式 Release 的签名和上传流程。请勿发布或分发未签名的调试包。
+[首次 GitHub Actions 构建](https://github.com/Timandes/fnos-pbs-client-cli/actions/runs/44875035310)已通过。维护者已完成 fnOS 真机验证，确认应用可以正常工作；正式 Release 的签名和上传流程尚未验证。请勿发布或分发未签名的调试包。
 
 ### 使用已验证的离线材料构建
 
@@ -135,4 +135,4 @@ FNPACK_TEST_BIN=/absolute/path/to/official/fnpack python3 -m unittest discover -
 3. 配置 GitHub 的 `fpk-release` 环境，仅允许受保护的发行标签使用它，并在支持的情况下要求发布审批。仅使用飞牛官方签发的开发者证书及其匹配的私钥，将两个完整文件分别做 Base64 编码，存入环境机密 `FNPACK_KEY_B64` 和 `FNPACK_CERT_B64`。Base64 不是加密，不要将这些内容粘贴到日志、Issue 或聊天中，也不要提交到仓库。官方 fnpack v1.3.3 的 `build --help` 列出了 `build --key ... --cert ...`；不接受自签名测试证书。
 4. 标签使用 `v` 加上与 fnOS manifest 一致的版本号。先把审查通过的源码归档附到 Release 草稿，再正式发布。签名前，工作流会验证同一 Release 中已附的源码资产及其校验值；只有输出中包含 fnpack 的原生签名记录时，才上传签名 FPK 和对应的 SHA-256 校验文件，不覆盖已有资产。
 
-未签名构建和发布前的拦截检查已在本地测试。使用官方证书完成签名、上传，并在实际 fnOS 设备上安装的完整发布流程尚未验证。正式公开发布前，请在受控环境中确认签名包结构和安装结果。如果签名工具或归档布局发生变化，未通过检查的产物不会上传。
+未签名构建和发布前的拦截检查已在本地测试，维护者已完成 fnOS 真机验证并确认应用可以正常工作。正式 GitHub Release 的签名和上传流程尚未验证。如果签名工具或归档布局发生变化，未通过检查的产物不会上传。
