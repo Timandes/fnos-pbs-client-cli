@@ -70,6 +70,23 @@ def release_asset(lock_file, tag, package_sha, app_version, package_version="4.0
     return asset, sha
 
 
+SIGNATURE_DIAGNOSTIC_NAMES = (
+    "signature.json", "signature.sig", "META-INF/signature.json",
+    "META-INF/signature.sig", "META-INF/checksums.json", "META-INF/developer.crt",
+)
+
+
+def signature_diagnostics(fpk):
+    """Report only the presence of known nonempty, regular archive members."""
+    with tarfile.open(fpk) as outer:
+        present = {m.name.removeprefix("./") for m in outer
+                   if m.isfile() and m.size > 0
+                   and m.name.removeprefix("./") in SIGNATURE_DIAGNOSTIC_NAMES}
+    for name in SIGNATURE_DIAGNOSTIC_NAMES:
+        status = "present" if name in present else "absent"
+        print(f"signature record {name}: {status}")
+
+
 def require_signature(fpk):
     # Fail closed. fnpack's release signing path must emit the native signature
     # members, not just exit zero (it can print an error and return zero).
@@ -116,9 +133,11 @@ def app_version():
     return m[0]
 
 
-def build(destination, *, key=None, cert=None):
+def build(destination, *, key=None, cert=None, diagnose_signature=False):
     if (key is None) != (cert is None):
         raise BuildError("provide both developer key and certificate")
+    if diagnose_signature and key is None:
+        raise BuildError("signature diagnostics require a signed build")
     destination.mkdir(parents=True, exist_ok=True)
     output = destination / f"{b.APP}.fpk"
     sidecar = destination / f"{b.APP}.fpk.sha256"
@@ -142,6 +161,8 @@ def build(destination, *, key=None, cert=None):
             print(result.stdout.decode(errors="replace"))
             raise BuildError("fnpack did not produce FPK")
         if key:
+            if diagnose_signature:
+                signature_diagnostics(fpk)
             require_signature(fpk)
         verify_fpk(fpk, lock["binary_sha256"],
                    stage / f"app/third-party/{b.PACKAGE}/copyright")
@@ -156,6 +177,7 @@ def main():
     builder.add_argument("--output", type=Path, required=True)
     builder.add_argument("--key", type=Path)
     builder.add_argument("--cert", type=Path)
+    builder.add_argument("--diagnose-signature", action="store_true")
     gate = sub.add_parser("release-source")
     gate.add_argument("--tag", required=True)
     gate.add_argument("--verify", type=Path, help="downloaded asset to verify; otherwise print its name")
@@ -163,7 +185,8 @@ def main():
     try:
         if args.command == "build":
             build(args.output.resolve(), key=args.key.resolve() if args.key else None,
-                  cert=args.cert.resolve() if args.cert else None)
+                  cert=args.cert.resolve() if args.cert else None,
+                  diagnose_signature=args.diagnose_signature)
         else:
             lock = json.loads(UPSTREAM_LOCK.read_text())
             asset, sha = release_asset(SOURCE_LOCK, args.tag, lock["package_sha256"],

@@ -39,8 +39,12 @@ jobs:
             exit 1
           fi
           unset FNPACK_KEY_B64 FNPACK_CERT_B64
-          if ! python3 -m scripts.ci build --output "$work/output" \
+          report_signature_presence() {
+            LC_ALL=C grep -Ex 'signature record (signature\.(json|sig)|META-INF/(signature\.(json|sig)|checksums\.json|developer\.crt)): (present|absent)' "$work/build.log" || true
+          }
+          if ! python3 -m scripts.ci build --diagnose-signature --output "$work/output" \
             --key "$work/developer.key" --cert "$work/developer.crt" > "$work/build.log" 2>&1; then
+            report_signature_presence
             if grep -Fxq 'error: signed output lacks native fnpack signature records' "$work/build.log"; then
               echo 'fnpack produced a package, but its signature records did not pass the current format check.' >&2
             elif grep -Fxq 'error: fnpack did not produce FPK' "$work/build.log"; then
@@ -50,6 +54,7 @@ jobs:
             fi
             exit 1
           fi
+          report_signature_presence
           cd "$work/output"
           sha256sum --check cn.timandes.fnos.pbs-cli.fpk.sha256
           echo 'Signed build and package checks passed. Nothing was uploaded or published.'

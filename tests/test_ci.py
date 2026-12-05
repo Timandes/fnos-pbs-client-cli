@@ -1,4 +1,5 @@
 import io
+from contextlib import redirect_stdout
 import tarfile
 import tempfile
 import unittest
@@ -35,5 +36,31 @@ class ReleaseGateTests(unittest.TestCase):
                 member = tarfile.TarInfo("app.tgz")
                 member.size = 6
                 f.addfile(member, io.BytesIO(b"nested"))
+            with self.assertRaisesRegex(ci.BuildError, "signature"):
+                ci.require_signature(archive)
+
+    def test_signature_diagnostics_are_allowlisted_and_do_not_relax_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "test.fpk"
+            with tarfile.open(archive, "w:gz") as f:
+                for name, data in [
+                    ("./META-INF/signature.json", b"private contents"),
+                    ("META-INF/checksums.json", b""),
+                    ("arbitrary-private-name", b"private contents"),
+                ]:
+                    member = tarfile.TarInfo(name)
+                    member.size = len(data)
+                    f.addfile(member, io.BytesIO(data))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                ci.signature_diagnostics(archive)
+            self.assertEqual(out.getvalue().splitlines(), [
+                "signature record signature.json: absent",
+                "signature record signature.sig: absent",
+                "signature record META-INF/signature.json: present",
+                "signature record META-INF/signature.sig: absent",
+                "signature record META-INF/checksums.json: absent",
+                "signature record META-INF/developer.crt: absent",
+            ])
             with self.assertRaisesRegex(ci.BuildError, "signature"):
                 ci.require_signature(archive)
