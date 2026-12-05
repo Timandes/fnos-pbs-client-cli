@@ -1,20 +1,20 @@
-name: Sign FPK (test)
+name: Build signed FPK
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      download:
-        description: Upload the plain FPK with its reviewed corresponding source
-        type: boolean
-        required: false
-        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: signed-fpk-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   sign:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: fpk-release
@@ -22,17 +22,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          lfs: ${{ inputs.download }}
-      - name: Verify corresponding source before enabling downloads
-        if: inputs.download
-        shell: bash
-        run: python3 -m scripts.ci stage-download-source --output "$RUNNER_TEMP/fpk-download"
+      - name: Test packaging and release safeguards
+        run: python3 -m unittest discover -s tests -v
       - name: Build and check a signed FPK
         shell: bash
         env:
           FNPACK_KEY_B64: ${{ secrets.FNPACK_KEY_B64 }}
           FNPACK_CERT_B64: ${{ secrets.FNPACK_CERT_B64 }}
-          FPK_DOWNLOAD: ${{ inputs.download }}
         run: |
           set -euo pipefail
           test -n "$FNPACK_KEY_B64" && test -n "$FNPACK_CERT_B64" || {
@@ -40,7 +36,7 @@ jobs:
             exit 1
           }
           umask 077
-          work=$(mktemp -d "$RUNNER_TEMP/fpk-sign-test.XXXXXXXX")
+          work=$(mktemp -d "$RUNNER_TEMP/fpk-sign.XXXXXXXX")
           trap 'rm -rf -- "$work"' EXIT
           if ! {
             printf '%s' "$FNPACK_KEY_B64" | base64 --decode > "$work/developer.key" &&
@@ -70,18 +66,26 @@ jobs:
           cd "$work/output"
           sha256sum --check cn.timandes.fnos.pbs-cli.fpk.sha256
           rm -f -- "$work/developer.key" "$work/developer.crt"
-          if [[ "$FPK_DOWNLOAD" == 'true' ]]; then
-            test -d "$RUNNER_TEMP/fpk-download"
-            install -m 600 cn.timandes.fnos.pbs-cli.fpk cn.timandes.fnos.pbs-cli.fpk.sha256 "$RUNNER_TEMP/fpk-download/"
-            echo 'Signed build and package checks passed. Preparing the package and corresponding source for artifact upload.'
-          else
-            echo 'Signed build and package checks passed. Nothing was uploaded or published.'
-          fi
-      - name: Upload the plain FPK, checksum and corresponding source
-        if: inputs.download
+          mkdir -m 700 "$RUNNER_TEMP/fpk-download"
+          install -m 600 cn.timandes.fnos.pbs-cli.fpk cn.timandes.fnos.pbs-cli.fpk.sha256 "$RUNNER_TEMP/fpk-download/"
+          echo 'Signed build and package checks passed. Preparing the FPK and SHA-256 for artifact upload.'
+      - name: Upload signed FPK and SHA-256
+        id: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: cn.timandes.fnos.pbs-cli-signed-test
-          path: ${{ runner.temp }}/fpk-download/
+          name: cn.timandes.fnos.pbs-cli-signed-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/fpk-download/cn.timandes.fnos.pbs-cli.fpk
+            ${{ runner.temp }}/fpk-download/cn.timandes.fnos.pbs-cli.fpk.sha256
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 30
+      - name: Show download link
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          {
+            echo '### Signed FPK download'
+            printf '[Download the signed FPK and SHA-256](%s)\n\n' "$ARTIFACT_URL"
+            echo 'Extract the ZIP, then install cn.timandes.fnos.pbs-cli.fpk in fnOS.'
+            echo 'The artifact is retained for 30 days.'
+          } >> "$GITHUB_STEP_SUMMARY"
