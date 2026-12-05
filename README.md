@@ -2,6 +2,8 @@
 
 这是一个面向飞牛 fnOS 的第三方打包项目，仅包含 Proxmox Backup Client 命令行客户端，不含图形界面或后台服务。安装无需联网，不会添加 APT 源或执行 Debian 软件包维护脚本。本项目并非 Proxmox 或飞牛 fnOS 的官方发布。
 
+当前准备版本为 **0.1.0**，发行准备分支为 `release/v0.1`，对应发行标签为 `v0.1.0`。应用版本以 [`packages/cli/manifest`](packages/cli/manifest) 为准，变更记录见 [CHANGELOG.md](CHANGELOG.md)。包内上游客户端版本为 **4.0.11-1**。
+
 ## 用户手册
 
 ### 安装
