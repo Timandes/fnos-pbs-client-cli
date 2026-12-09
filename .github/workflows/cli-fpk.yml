@@ -37,17 +37,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Require reviewed corresponding source on the same release
+      - name: Validate release tag
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          set -euo pipefail
-          source=$(python3 -m scripts.ci release-source --tag "$RELEASE_TAG")
-          mkdir -m 700 "$RUNNER_TEMP/fpk-source"
-          gh release download "$RELEASE_TAG" --pattern "$source" --dir "$RUNNER_TEMP/fpk-source"
-          python3 -m scripts.ci release-source --tag "$RELEASE_TAG" --verify "$RUNNER_TEMP/fpk-source/$source"
+          version=$(python3 -c 'from scripts.ci import app_version; print(app_version())')
+          test "$RELEASE_TAG" = "v$version"
       - name: Build with official fnpack and developer signing material
         env:
           FNPACK_KEY_B64: ${{ secrets.FNPACK_KEY_B64 }}

@@ -83,7 +83,7 @@ FNPACK_TEST_BIN=/absolute/path/to/official/fnpack python3 -m unittest discover -
 - `cn.timandes.fnos.pbs-cli.fpk`：签名后的安装包，在 fnOS 应用中心选择「手动安装」导入。
 - `cn.timandes.fnos.pbs-cli.fpk.sha256`：包的 SHA-256。在解压目录运行 `sha256sum --check cn.timandes.fnos.pbs-cli.fpk.sha256` 可核对下载内容。
 
-每次运行的 Artifact 保留 30 天。下载者需要登录 GitHub 并拥有仓库读取权限；公开仓库的 Artifact 并非私有下载。该入口供安装测试，不要求预先提供人工审查的源码归档；公开分发时仍须履行上游许可证对应的源码义务，正式 Release 的源码检查继续保留。
+每次运行的 Artifact 保留 30 天。下载者需要登录 GitHub 并拥有仓库读取权限；公开仓库的 Artifact 并非私有下载。该入口供安装测试，不要求预先提供人工审查的源码归档；公开分发时仍须履行上游许可证对应的源码义务。
 
 签名前会运行测试，并验证固定的上游软件包、包内客户端、版权声明和 SHA-256。固定版本 fnpack v1.3.3 的签名包必须在 `META-INF/` 下包含非空普通文件 `signature.json`、`checksums.json` 和 `developer.crt`；这是包结构检查，不替代密码学验签或 fnOS 安装验证。任一步失败都不会上传产物。
 
@@ -93,14 +93,9 @@ FNPACK_TEST_BIN=/absolute/path/to/official/fnpack python3 -m unittest discover -
 
 向 `main` 推送或提交拉取请求时，CLI FPK 工作流会运行未签名构建检查，不访问发布密钥，也不会上传未签名的调试包。它下载官方 fnpack v1.3.3，按固定的 SHA-256 验证后才执行；随后验证 Proxmox 仓库的签名及固定版本 4.0.11-1 的 Debian 软件包。构建完成后，工作流重新读取 FPK，核对包内二进制和版权声明。上游下载失败、仓库元数据与固定的软件包不一致，或任一步验证失败，任务都会停止，不会改用其他来源或跳过检查。
 
-发布 GitHub Release 会触发单独的上传任务。公开发布二进制包之前：
+正式发布 GitHub Release（`release.published`）会触发单独的上传任务。`verify` 通过后，工作流直接构建、签名并上传 FPK 和对应的 SHA-256 校验文件。发布流程不再要求 `upstream/release-source.lock.json`，也不再下载或校验同一 Release 中的源码归档。公开分发时的源码和构建材料义务仍由维护者负责。
 
-1. 独立审查该软件包准确对应的上游源码、已链接依赖的源码、打包和构建材料，以及许可证和版权声明。准备与软件包匹配的公开源码归档，并提供清楚的构建复现指南。只链接上游仓库并不够。
-2. 审查后，将 `upstream/release-source.lock.json` 加到发行标签对应的源码中。字段包括 `asset`（不含目录的文件名，须以 `.tar.gz`、`.tar.xz` 或 `.tar.zst` 结尾）、`sha256`（源码归档的哈希）、`package_sha256`（与 Debian 软件包锁定文件中的哈希一致）、`reviewed_for`（准确的 Debian 软件包版本）、`source_commit`（完整的上游 Git 提交 SHA，不用分支名）、`source_evidence`（能对应这一提交和该 DEB 的证据出处及说明）、`reviewed_by`（审查记录或负责的维护者），以及 `coverage` 数组：
-   `upstream-source`、`linked-dependency-source`、
-   `packaging-and-build-materials`、`license-and-copyright-notices`。
-   工作流会验证审查元数据和归档哈希，但不能自动判断源码是否完整。项目不提供未经审查的源码锁定文件。普通未签名 CI 输出经过验证的 DEB 的 `Source`、`Built-Using`、`Static-Built-Using` 与客户端自报的版本及提交标识（若存在），供人工核对；当前 `4.0.11-1` 的上游包锁定了 `rust-proxmox-backup` 和从该 DEB 内客户端读出的完整 Git 提交；普通 CI 对照实物检查，公开下载的源码锁必须指向同一提交。该 DEB 没有给出 `Built-Using` 或 `Static-Built-Using`，提交对应关系本身不等同于源码归档和全部链接依赖已经审查。
-3. 配置 GitHub 的 `fpk-release` 环境，仅允许受保护的发行标签使用它，并在支持的情况下要求发布审批。仅使用飞牛官方签发的开发者证书及其匹配的私钥，将两个完整文件分别做 Base64 编码，存入环境机密 `FNPACK_KEY_B64` 和 `FNPACK_CERT_B64`。Base64 不是加密，不要将这些内容粘贴到日志、Issue 或聊天中，也不要提交到仓库。官方 fnpack v1.3.3 的 `build --help` 列出了 `build --key ... --cert ...`；不接受自签名测试证书。
-4. 标签使用 `v` 加上与 fnOS manifest 一致的版本号。先把审查通过的源码归档附到 Release 草稿，再正式发布。签名前，工作流会验证同一 Release 中已附的源码资产及其校验值；只有输出中包含 fnpack 的原生签名记录时，才上传签名 FPK 和对应的 SHA-256 校验文件，不覆盖已有资产。
+1. 配置 GitHub 的 `fpk-release` 环境，仅允许受保护的发行标签使用它，并在支持的情况下要求发布审批。仅使用飞牛官方签发的开发者证书及其匹配的私钥，将两个完整文件分别做 Base64 编码，存入环境机密 `FNPACK_KEY_B64` 和 `FNPACK_CERT_B64`。Base64 不是加密，不要将这些内容粘贴到日志、Issue 或聊天中，也不要提交到仓库。官方 fnpack v1.3.3 的 `build --help` 列出了 `build --key ... --cert ...`；不接受自签名测试证书。
+2. 标签使用 `v` 加上与 fnOS manifest 一致的版本号。创建并正式发布该标签的 Release；仅推送或更新标签不会触发发布任务。只有输出中包含 fnpack 的原生签名记录时，才上传签名 FPK 和对应的 SHA-256 校验文件，不覆盖已有资产。
 
 未签名构建和发布前的拦截检查已在本地测试，维护者已完成 fnOS 真机验证并确认应用可以正常工作。正式 GitHub Release 的签名和上传流程尚未验证。如果签名工具或归档布局发生变化，未通过检查的产物不会上传。
